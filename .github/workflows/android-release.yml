@@ -19,15 +19,18 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358'
+
       - name: Build Stockfish and Android APK
         run: |
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          export PATH="$JAVA_HOME/bin:$PATH"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
-          if [[ ! -d "$ANDROID_NDK_HOME" ]]; then
-            sdkmanager 'ndk;28.2.13676358'
-          fi
-          [[ -d "$ANDROID_HOME/platforms/android-35" ]] || sdkmanager 'platforms;android-35'
           scripts/build_stockfish.sh
           ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
 
