@@ -1,0 +1,63 @@
+name: Build Android release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Build Stockfish and Android APK
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          if [[ ! -d "$ANDROID_NDK_HOME" ]]; then
+            sdkmanager 'ndk;28.2.13676358'
+          fi
+          [[ -d "$ANDROID_HOME/platforms/android-35" ]] || sdkmanager 'platforms;android-35'
+          scripts/build_stockfish.sh
+          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+
+      - name: Package and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)"
+          test -n "$version"
+          tag="v$version"
+          base="chess-learning-$tag-stockfish19"
+          staging="$RUNNER_TEMP/chesslearning"
+          source_dir="$staging/ChessLearning-$version"
+          assets="$RUNNER_TEMP/release-assets"
+          mkdir -p "$source_dir" "$assets"
+
+          git archive HEAD | tar -xf - -C "$source_dir"
+          mkdir -p "$source_dir/app/src/main/jniLibs"
+          cp -R app/src/main/jniLibs/. "$source_dir/app/src/main/jniLibs/"
+          cp third_party/stockfish/src/*.nnue "$source_dir/third_party/stockfish/src/"
+          tar -C "$staging" -czf "$assets/$base-source.tar.gz" "ChessLearning-$version"
+          cp app/build/outputs/apk/debug/app-debug.apk "$assets/$base-debug.apk"
+
+          cd "$assets"
+          sha256sum "$base-debug.apk" "$base-source.tar.gz" > SHA256SUMS
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --draft --title "棋步练习 Android $tag" --notes "Android 8.0 及以上调试版。"
+          fi
+          test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber \
+            "$base-debug.apk" "$base-source.tar.gz" SHA256SUMS
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft=false
