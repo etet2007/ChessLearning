@@ -1,0 +1,14 @@
+.gradle/
+.kotlin/
+**/build/
+local.properties
+.superpowers/
+.DS_Store
+dist/
+__pycache__/
+*.pyc
+third_party/stockfish/src/*.o
+third_party/stockfish/src/.depend
+third_party/stockfish/src/stockfish
+app/src/main/jniLibs/*/libstockfish.so
+third_party/stockfish/src/*.nnue
